@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Sumi - 智能办公协同</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#3b82f6',
+                        secondary: '#64748b',
+                        ai: '#7c3aed', // darker violet
+                        'ai-vivid': '#8b5cf6',
+                        'ai-light': '#ddd6fe',
+                        brand: '#2563eb'
+                    },
+                    boxShadow: {
+                        'ai-glow': '0 0 15px rgba(139, 92, 246, 0.5)',
+                        'ai-btn': '0 4px 14px 0 rgba(124, 58, 237, 0.39)'
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-gray-100 text-slate-800 h-screen overflow-hidden">
+    <div id="app" class="h-full flex flex-col md:flex-row relative">
+        <!-- Sidebar (Web Navigation) -->
+        <aside class="hidden md:flex flex-col w-20 bg-slate-900 text-white items-center py-6 space-y-8 z-20 shadow-2xl relative">
+            <div class="text-xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-blue-400 to-violet-400 tracking-wider cursor-default select-none">Sumi</div>
+            <nav class="flex flex-col space-y-6 w-full items-center">
+                <button @click="currentTab = 'chat'" :class="{'text-blue-400 bg-slate-800': currentTab === 'chat', 'text-slate-400 hover:text-slate-200': currentTab !== 'chat'}" class="p-3 rounded-xl transition">
+                    <i class="fa-solid fa-comment text-xl"></i>
+                </button>
+                <button @click="currentTab = 'assistant'" :class="{'text-white bg-gradient-to-br from-violet-600 to-indigo-600 shadow-lg': currentTab === 'assistant', 'text-slate-400 hover:text-slate-200': currentTab !== 'assistant'}" class="p-3 rounded-xl transition relative group overflow-hidden">
+                    <i class="fa-solid fa-bolt text-xl relative z-10"></i>
+                    <div v-if="currentTab !== 'assistant'" class="absolute inset-0 bg-gradient-to-br from-violet-600 to-indigo-600 opacity-0 group-hover:opacity-20 transition"></div>
+                    <span class="absolute top-2 right-2 w-2 h-2 bg-red-400 rounded-full border border-slate-900 z-10"></span>
+                    <div class="absolute left-16 bg-slate-800 text-xs px-2 py-1 rounded text-white opacity-0 group-hover:opacity-100 transition whitespace-nowrap pointer-events-none z-50">消息助理</div>
+                </button>
+                <button @click="currentTab = 'knowledge'" :class="{'text-emerald-400 bg-slate-800': currentTab === 'knowledge', 'text-slate-400 hover:text-slate-200': currentTab !== 'knowledge'}" class="p-3 rounded-xl transition relative group">
+                    <i class="fa-solid fa-book-open text-xl"></i>
+                    <div class="absolute left-16 bg-slate-800 text-xs px-2 py-1 rounded text-white opacity-0 group-hover:opacity-100 transition whitespace-nowrap pointer-events-none z-50">企业百科 & 问答</div>
+                </button>
+                <button @click="currentTab = 'calendar'" :class="{'text-blue-400 bg-slate-800': currentTab === 'calendar', 'text-slate-400 hover:text-slate-200': currentTab !== 'calendar'}" class="p-3 rounded-xl transition">
+                    <i class="fa-solid fa-calendar text-xl"></i>
+                </button>
+            </nav>
+            <div class="mt-auto flex flex-col items-center gap-4">
+                <button @click="currentTab = 'settings'" class="text-slate-400 hover:text-white"><i class="fa-solid fa-gear text-xl"></i></button>
+                <img :src="myAvatar" class="w-10 h-10 rounded-full border-2 border-slate-700 cursor-pointer hover:border-violet-400 transition">
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <main class="flex-1 flex overflow-hidden relative">
+            
+            <!-- Secondary Column -->
+            <section v-if="!isMobile || (isMobile && !activeChat)" 
+                     class="w-full md:w-80 bg-white border-r border-gray-200 flex flex-col h-full z-10 shrink-0">
+                
+                <!-- Headers -->
+                <div v-if="currentTab === 'chat'" class="h-16 px-4 border-b border-gray-100 flex justify-between items-center bg-gray-50/50 backdrop-blur">
+                    <h1 class="font-bold text-lg text-slate-800">消息</h1>
+                    <button class="w-8 h-8 rounded-full bg-blue-50 text-blue-600 hover:bg-blue-100 flex items-center justify-center transition"><i class="fa-solid fa-plus"></i></button>
+                </div>
+                
+                <div v-if="currentTab === 'assistant'" class="h-16 px-4 border-b border-gray-100 bg-gradient-to-r from-violet-100/50 to-white flex items-center justify-between">
+                    <h1 class="font-bold text-lg text-violet-800 flex items-center gap-2">
+                        <i class="fa-solid fa-bolt"></i> 消息助理
+                    </h1>
+                </div>
+
+                <div v-if="currentTab === 'knowledge'" class="h-16 px-4 border-b border-gray-100 bg-emerald-50/30 flex items-center">
+                    <h1 class="font-bold text-lg text-emerald-800 flex items-center gap-2">
+                        <i class="fa-solid fa-brain"></i> 知识问答
+                    </h1>
+                </div>
+
+                <!-- List Content -->
+                <div class="flex-1 overflow-y-auto">
+                    <!-- Chat List -->
+                    <div v-if="currentTab === 'chat'" class="pb-20 md:pb-0">
+                        <div class="p-4 pb-2">
+                            <div class="bg-gray-100 rounded-xl flex items-center px-3 py-2 text-slate-500 border border-transparent focus-within:border-blue-300 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-100 transition">
+                                <i class="fa-solid fa-search mr-2"></i>
+                                <input type="text" placeholder="搜索会话、消息" class="bg-transparent w-full outline-none text-sm">
+                            </div>
+                        </div>
+                        <div v-for="chat in sortedChats" :key="chat.id" @click="openChat(chat)" 
+                             class="p-4 hover:bg-slate-50 cursor-pointer flex gap-3 border-b border-gray-50 transition relative group"
+                             :class="{'bg-blue-50/50': activeChat && activeChat.id === chat.id}">
+                            <div class="relative">
+                                <img :src="chat.avatar" class="w-12 h-12 rounded-xl bg-gray-200 object-cover shadow-sm">
+                                <span v-if="chat.unread" class="absolute -top-1.5 -right-1.5 bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full border-2 border-white shadow-sm">{{chat.unread}}</span>
+                            </div>
+                            <div class="flex-1 min-w-0">
+                                <div class="flex justify-between items-start mb-1">
+                                    <h3 class="font-semibold truncate text-sm text-slate-900">{{ chat.name }}</h3>
+                                    <span class="text-xs text-slate-400 whitespace-nowrap">{{ chat.time }}</span>
+                                </div>
+                                <p class="text-sm text-slate-500 truncate group-hover:text-slate-600 transition" :class="{'font-medium text-slate-800': chat.unread}">
+                                    <span v-if="chat.isDraft" class="text-red-500 mr-1">[草稿]</span>
+                                    {{ chat.lastMessage }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Assistant Dashboard -->
+                    <div v-if="currentTab === 'assistant'" class="p-4 space-y-6 pb-20 md:pb-0">
+                        <!-- Focus Management Section -->
+                         <div class="bg-gradient-to-br from-violet-600 to-indigo-700 rounded-2xl p-4 text-white shadow-lg relative overflow-hidden group">
+                            <div class="absolute top-0 right-0 w-32 h-32 bg-white opacity-10 rounded-full blur-2xl -translate-y-1/2 translate-x-1/2"></div>
+                            <div class="relative z-10 flex justify-between items-center mb-4">
+                                <div>
+                                    <h3 class="font-bold text-lg">重要事项关注</h3>
+                                    <p class="text-violet-200 text-xs">自定义您的 AI 关注范围</p>
+                                </div>
+                                <button @click="showFocusModal = true" class="bg-white/20 hover:bg-white/30 p-2 rounded-lg transition backdrop-blur-sm">
+                                    <i class="fa-solid fa-sliders"></i>
+                                </button>
+                            </div>
+                            <div class="flex gap-2 flex-wrap relative z-10">
+                                <span v-for="kw in watchlist.keywords.slice(0,3)" :key="kw" class="text-xs bg-white/20 px-2 py-1 rounded backdrop-blur-sm border border-white/10">{{ kw }}</span>
+                                <span v-if="watchlist.keywords.length > 3" class="text-xs bg-white/20 px-2 py-1 rounded">+{{ watchlist.keywords.length - 3 }}</span>
+                            </div>
+                         </div>
+
+                        <!-- Daily Summary -->
+                        <div class="bg-white rounded-2xl shadow-sm border border-violet-100 p-5 relative overflow-hidden">
+                            <h3 class="font-bold text-slate-800 mb-4 flex items-center gap-2 relative z-10">
+                                <span class="w-1.5 h-1.5 bg-violet-500 rounded-full"></span>
+                                今日概览
+                                <span class="text-[10px] font-normal text-slate-500 ml-auto bg-slate-100 px-2 py-1 rounded-full">{{ currentDate }}</span>
+                            </h3>
+                            <div class="space-y-4 relative z-10">
+                                <div class="flex gap-3 relative">
+                                    <div class="absolute left-[19px] top-6 bottom-[-20px] w-0.5 bg-slate-100"></div>
+                                    <div class="flex flex-col items-center gap-1 z-10">
+                                        <div class="w-10 text-xs font-bold text-slate-400 text-center">10:00</div>
+                                        <div class="w-2 h-2 rounded-full bg-blue-400 ring-4 ring-white"></div>
+                                    </div>
+                                    <div class="bg-slate-50 p-3 rounded-xl border border-slate-100 w-full hover:bg-blue-50 hover:border-blue-100 transition cursor-pointer">
+                                        <div class="font-bold text-sm text-slate-800">产品评审会议</div>
+                                        <div class="text-xs text-slate-500 mt-1 flex items-center gap-1"><i class="fa-solid fa-location-dot"></i> 会议室 A</div>
+                                    </div>
+                                </div>
+                                <div class="flex gap-3">
+                                    <div class="flex flex-col items-center gap-1 z-10">
+                                        <div class="w-10 text-xs font-bold text-slate-400 text-center">18:00</div>
+                                        <div class="w-2 h-2 rounded-full bg-orange-400 ring-4 ring-white"></div>
+                                    </div>
+                                    <div class="bg-slate-50 p-3 rounded-xl border border-slate-100 w-full hover:bg-orange-50 hover:border-orange-100 transition cursor-pointer">
+                                        <div class="font-bold text-sm text-slate-800">提交 Q4 规划方案</div>
+                                        <div class="text-xs text-orange-600 mt-1 font-medium">截止时间</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Smart Suggestions -->
+                        <div>
+                            <h3 class="font-bold text-slate-700 mb-3 px-1 text-sm flex items-center gap-2">
+                                <i class="fa-solid fa-star text-amber-400"></i> AI 建议关注
+                            </h3>
+                            <div class="space-y-3">
+                                <div class="bg-white p-4 rounded-2xl shadow-sm border border-violet-100 cursor-pointer hover:shadow-md hover:border-violet-300 transition group relative overflow-hidden" @click="openChatById(2)">
+                                    <div class="absolute top-0 right-0 w-16 h-16 bg-gradient-to-bl from-violet-100 to-transparent opacity-50 rounded-bl-3xl"></div>
+                                    <div class="flex justify-between items-start mb-2 relative z-10">
+                                        <div class="flex items-center gap-2">
+                                            <img src="https://api.dicebear.com/7.x/avataaars/svg?seed=Boss" class="w-7 h-7 rounded-full bg-slate-100 border border-white shadow-sm">
+                                            <span class="font-bold text-sm text-slate-800">李总</span>
+                                        </div>
+                                        <span class="text-[10px] bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-bold">高优</span>
+                                    </div>
+                                    <p class="text-slate-600 text-sm mb-3 line-clamp-2 pl-9 relative z-10">"下周一之前把新的 AI 原型发给我确认一下，最好能演示。"</p>
+                                    <div class="flex gap-2 pl-9 relative z-10">
+                                        <button class="bg-violet-600 text-white text-xs px-3 py-1.5 rounded-lg shadow-sm hover:bg-violet-700 transition flex items-center gap-1" @click.stop>
+                                            <i class="fa-solid fa-plus"></i> 转待办
+                                        </button>
+                                        <button class="bg-white text-slate-500 text-xs px-3 py-1.5 rounded-lg border border-gray-200 hover:bg-gray-50 transition" @click.stop>
+                                            稍后
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Knowledge Q&A List -->
+                    <div v-if="currentTab === 'knowledge'" class="flex flex-col h-full bg-white">
+                        <div class="p-8 text-center">
+                            <div class="w-20 h-20 bg-emerald-50 rounded-full flex items-center justify-center mx-auto mb-4 border border-emerald-100">
+                                <i class="fa-solid fa-brain text-3xl text-emerald-500"></i>
+                            </div>
+                            <h3 class="font-bold text-slate-800 text-lg">企业知识库</h3>
+                            <p class="text-xs text-slate-500 mt-2 max-w-xs mx-auto">已连接 12,403 条知识内容，支持 Wiki、Jira 及授权文档搜索</p>
+                        </div>
+                         <div class="p-4">
+                            <div class="text-xs font-bold text-slate-400 mb-3 uppercase tracking-wider flex items-center gap-2">
+                                <i class="fa-solid fa-clock-rotate-left"></i> 最近提问
+                            </div>
+                            <div class="space-y-2">
+                                <div class="p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 cursor-pointer border border-transparent hover:border-emerald-200 transition group">
+                                    <div class="text-sm font-medium text-slate-700 group-hover:text-emerald-800">公司差旅报销标准是怎样的？</div>
+                                    <div class="text-[10px] text-slate-400 mt-1">昨天 14:20</div>
+                                </div>
+                                <div class="p-3 rounded-xl bg-slate-50 hover:bg-emerald-50 cursor-pointer border border-transparent hover:border-emerald-200 transition group">
+                                    <div class="text-sm font-medium text-slate-700 group-hover:text-emerald-800">Sumi 项目的 Git 仓库地址</div>
+                                    <div class="text-[10px] text-slate-400 mt-1">3天前</div>
+                                </div>
+                            </div>
+                         </div>
+                    </div>
+                </div>
+
+                <!-- Mobile Bottom Nav -->
+                <div class="md:hidden border-t border-gray-200 flex justify-around p-2 bg-white pb-safe shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-20">
+                    <button @click="currentTab = 'chat'" :class="{'text-blue-600': currentTab === 'chat', 'text-slate-400': currentTab !== 'chat'}" class="flex flex-col items-center p-2 rounded-lg active:bg-gray-50 transition">
+                        <i class="fa-solid fa-comment text-xl mb-1"></i>
+                        <span class="text-[10px]">消息</span>
+                    </button>
+                    <button @click="currentTab = 'assistant'" :class="{'text-violet-600': currentTab === 'assistant', 'text-slate-400': currentTab !== 'assistant'}" class="flex flex-col items-center p-2 rounded-lg active:bg-gray-50 transition">
+                        <i class="fa-solid fa-bolt text-xl mb-1"></i>
+                        <span class="text-[10px]">助理</span>
+                    </button>
+                    <button @click="currentTab = 'knowledge'" :class="{'text-emerald-600': currentTab === 'knowledge', 'text-slate-400': currentTab !== 'knowledge'}" class="flex flex-col items-center p-2 rounded-lg active:bg-gray-50 transition">
+                        <i class="fa-solid fa-book-open text-xl mb-1"></i>
+                        <span class="text-[10px]">知识</span>
+                    </button>
+                    <button @click="currentTab = 'settings'" :class="{'text-blue-600': currentTab === 'settings', 'text-slate-400': currentTab !== 'settings'}" class="flex flex-col items-center p-2 rounded-lg active:bg-gray-50 transition">
+                        <i class="fa-solid fa-gear text-xl mb-1"></i>
+                        <span class="text-[10px]">我</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- Right Column -->
+            <section class="flex-1 flex flex-col bg-slate-50 relative h-full overflow-hidden"
+                     :class="{'hidden md:flex': isMobile && !activeChat && currentTab !== 'knowledge'}">
+                
+                <!-- Chat Empty State -->
+                <div v-if="!activeChat && currentTab === 'chat' && !isMobile" class="h-full flex flex-col items-center justify-center text-slate-400">
+                    <div class="w-32 h-32 bg-slate-100 rounded-full flex items-center justify-center mb-6 text-slate-300">
+                        <i class="fa-solid fa-comments text-5xl"></i>
+                    </div>
+                    <p class="text-lg font-medium text-slate-500">选择一个会话开始协作</p>
+                </div>
+
+                <!-- Knowledge Q&A View -->
+                <div v-else-if="currentTab === 'knowledge'" class="h-full flex flex-col w-full">
+                    <div class="h-16 bg-white border-b border-gray-200 flex items-center px-6 justify-between shadow-sm z-10">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 shadow-sm">
+                                <i class="fa-solid fa-robot text-lg"></i>
+                            </div>
+                            <div>
+                                <h2 class="font-bold text-lg text-slate-800">企业知识问答</h2>
+                                <p class="text-xs text-slate-500 flex items-center gap-1"><span class="w-1.5 h-1.5 bg-emerald-500 rounded-full"></span> 实时在线</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="flex-1 overflow-y-auto p-6 space-y-6" id="knowledge-container">
+                        <div v-for="msg in knowledgeHistory" :key="msg.id" class="flex gap-4 animate-fade-in-up" :class="{'flex-row-reverse': msg.type === 'user'}">
+                            <div class="w-8 h-8 rounded-full flex-shrink-0 flex items-center justify-center shadow-sm" 
+                                 :class="msg.type === 'ai' ? 'bg-gradient-to-br from-emerald-100 to-teal-100 text-emerald-700' : 'bg-blue-100 text-blue-600'">
+                                <i class="fa-solid" :class="msg.type === 'ai' ? 'fa-robot' : 'fa-user'"></i>
+                            </div>
+                            <div class="max-w-[80%]">
+                                <div class="p-4 rounded-2xl text-sm leading-relaxed shadow-sm whitespace-pre-line"
+                                     :class="msg.type === 'user' ? 'bg-blue-600 text-white rounded-tr-sm shadow-blue-200' : 'bg-white text-slate-800 rounded-tl-sm border border-emerald-100'">
+                                    {{ msg.content }}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="p-6 bg-white border-t border-gray-200">
+                        <div class="max-w-4xl mx-auto relative shadow-lg rounded-2xl">
+                            <input v-model="knowledgeQuery" @keyup.enter="sendKnowledgeQuery" 
+                                   type="text" 
+                                   class="w-full bg-slate-50 border border-transparent rounded-2xl pl-5 pr-14 py-4 focus:outline-none focus:bg-white focus:ring-2 focus:ring-emerald-100 transition text-slate-700" 
+                                   placeholder="输入问题，AI 搜索企业知识库生成回答...">
+                            <button @click="sendKnowledgeQuery" class="absolute right-2 top-2 p-2.5 bg-emerald-500 text-white rounded-xl hover:bg-emerald-600 transition shadow-md">
+                                <i class="fa-solid fa-arrow-up"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Chat View -->
+                <div v-else class="flex flex-col h-full w-full relative">
+                    <!-- Chat Header -->
+                    <div class="h-16 bg-white border-b border-gray-200 flex items-center px-4 justify-between shadow-sm z-10 shrink-0">
+                        <div class="flex items-center gap-3">
+                            <button @click="closeChat" class="md:hidden text-slate-500 p-2 -ml-2 hover:bg-slate-50 rounded-full transition">
+                                <i class="fa-solid fa-chevron-left"></i>
+                            </button>
+                            <h2 class="font-bold text-lg text-slate-800">{{ activeChat.name }}</h2>
+                            <span v-if="activeChat.type === 'group'" class="text-xs bg-slate-100 px-2 py-0.5 rounded text-slate-500 border border-slate-200 font-medium">{{ activeChat.members }}人</span>
+                        </div>
+                        <div class="flex gap-2 text-slate-500 items-center">
+                             <!-- AI Analysis Button - More Prominent -->
+                             <button @click="toggleAiSidebar" class="hidden md:flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-ai-btn hover:shadow-ai-glow hover:scale-105 transition transform mr-2 group border border-violet-500" :class="{'ring-2 ring-violet-300 ring-offset-2': isAiSidebarOpen}">
+                                <i class="fa-solid fa-sparkles text-yellow-300 group-hover:animate-spin-slow"></i>
+                                <span class="text-sm font-bold">AI 深度分析</span>
+                            </button>
+                            <div class="w-px h-6 bg-gray-200 mx-2 hidden md:block"></div>
+                            <button class="w-8 h-8 flex items-center justify-center hover:bg-slate-100 rounded-full transition"><i class="fa-solid fa-phone"></i></button>
+                            <button class="w-8 h-8 flex items-center justify-center hover:bg-slate-100 rounded-full transition"><i class="fa-solid fa-ellipsis"></i></button>
+                        </div>
+                    </div>
+
+                    <!-- Messages Area -->
+                    <div class="flex-1 overflow-y-auto p-4 space-y-6" id="messages-container">
+                        <div v-for="msg in activeChat.messages" :key="msg.id" 
+                             class="flex gap-3 group" 
+                             :class="{'flex-row-reverse': msg.isSelf}">
+                            <img :src="msg.avatar" class="w-10 h-10 rounded-full bg-gray-200 mt-1 shadow-sm border-2 border-white">
+                            <div class="max-w-[85%] md:max-w-[65%]">
+                                <div v-if="!msg.isSelf && activeChat.type === 'group'" class="text-xs text-slate-500 mb-1 ml-1">{{ msg.sender }}</div>
+                                
+                                <div class="p-3.5 rounded-2xl text-sm leading-relaxed relative shadow-sm"
+                                     :class="msg.isSelf ? 'bg-brand text-white rounded-tr-sm shadow-blue-200' : 'bg-white text-slate-800 rounded-tl-sm border border-gray-100'"
+                                     @contextmenu.prevent="showContextMenu($event, msg)">
+                                    <span v-html="parseMessageContent(msg.content, msg.isSelf)"></span>
+                                </div>
+                                <div class="text-[10px] text-slate-400 mt-1 mx-1 opacity-0 group-hover:opacity-100 transition" :class="{'text-right': msg.isSelf}">{{ msg.time }}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Input Area -->
+                    <div class="bg-white border-t border-gray-200 p-4 shrink-0 relative z-20">
+                        <div class="flex gap-2 items-end">
+                            <button class="p-2 text-slate-400 hover:text-slate-600 transition"><i class="fa-regular fa-face-smile text-xl"></i></button>
+                            <button class="p-2 text-slate-400 hover:text-slate-600 transition"><i class="fa-solid fa-paperclip text-xl"></i></button>
+                            
+                            <div class="flex-1 bg-gray-50 rounded-2xl flex items-end p-2 gap-2 relative transition-all border border-gray-200" :class="{'ring-2 ring-blue-100 bg-white border-blue-300': isFocusInput}">
+                                <textarea 
+                                    v-model="inputMessage"
+                                    @focus="isFocusInput = true" 
+                                    @blur="isFocusInput = false"
+                                    rows="1" 
+                                    class="bg-transparent w-full resize-none outline-none text-sm max-h-32 py-1 ml-1" 
+                                    placeholder="发送消息..."></textarea>
+                                
+                                <div class="flex gap-1 mb-0.5">
+                                    <button @click="polishText" v-if="inputMessage" class="text-blue-500 hover:bg-blue-100 p-1.5 rounded-lg transition" title="一键润色">
+                                        <i class="fa-solid fa-pen-fancy"></i>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <button @click="sendMessage" class="p-3 rounded-xl text-white transition flex-shrink-0 shadow-lg transform hover:scale-105 active:scale-95" :class="inputMessage ? 'bg-brand' : 'bg-gray-300 cursor-not-allowed'">
+                                <i class="fa-solid fa-paper-plane"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- AI Sidebar (Web Only) -->
+            <aside v-if="isAiSidebarOpen && !isMobile" class="w-96 bg-white border-l border-gray-200 flex flex-col shadow-2xl z-30 transition-all duration-300 animate-slide-in-right">
+                <!-- Sidebar Tabs -->
+                <div class="flex border-b border-gray-100">
+                    <button @click="aiSidebarTab = 'analysis'" class="flex-1 py-4 text-sm font-bold border-b-2 transition flex items-center justify-center gap-2" :class="aiSidebarTab === 'analysis' ? 'border-violet-600 text-violet-700 bg-violet-50/50' : 'border-transparent text-slate-500 hover:text-slate-700'">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> 对话分析
+                    </button>
+                    <button @click="aiSidebarTab = 'avatar'" class="flex-1 py-4 text-sm font-bold border-b-2 transition flex items-center justify-center gap-2" :class="aiSidebarTab === 'avatar' ? 'border-violet-600 text-violet-700 bg-violet-50/50' : 'border-transparent text-slate-500 hover:text-slate-700'">
+                        <i class="fa-solid fa-user-astronaut"></i> 个人分身
+                    </button>
+                    <button @click="toggleAiSidebar" class="px-4 text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark"></i></button>
+                </div>
+
+                <!-- Analysis Content -->
+                <div v-if="aiSidebarTab === 'analysis'" class="flex-1 overflow-y-auto p-5 space-y-6">
+                    
+                    <!-- Sentiment / Intent (Redesigned) -->
+                    <div class="bg-gradient-to-br from-violet-50 to-indigo-50/50 border border-violet-100 rounded-2xl p-5 shadow-sm">
+                        <div class="flex items-center gap-2 mb-3">
+                            <span class="text-2xl">⚡️</span>
+                            <h4 class="text-sm font-bold text-slate-800">情绪与意图感知</h4>
+                        </div>
+                        <div class="bg-white/80 p-3 rounded-xl border border-violet-100 mb-3 text-sm text-slate-700">
+                            <i class="fa-solid fa-quote-left text-violet-300 mr-2"></i>
+                            <span v-html="getHighlightedQuote()"></span>
+                        </div>
+                        <div class="space-y-2">
+                             <div v-for="(insight, idx) in currentAnalysis.insights" :key="idx" class="flex gap-2 text-xs">
+                                 <span class="text-violet-600 font-bold whitespace-nowrap min-w-[60px] text-right">{{ insight.text }}:</span>
+                                 <span class="text-slate-600">{{ insight.analysis }}</span>
+                             </div>
+                        </div>
+                        <div class="mt-4 pt-3 border-t border-violet-100">
+                             <h5 class="text-xs font-bold text-slate-500 uppercase mb-1">核心诉求</h5>
+                             <p class="text-sm font-medium text-violet-800">{{ currentAnalysis.coreIntent }}</p>
+                        </div>
+                    </div>
+
+                    <!-- Reply Strategy (Moved here) -->
+                    <div>
+                        <h4 class="text-xs font-bold text-slate-400 uppercase mb-3 flex items-center gap-2">
+                            <i class="fa-regular fa-comment-dots"></i> 智能回复策略
+                        </h4>
+                        <div class="space-y-3">
+                            <button v-for="(reply, idx) in currentAnalysis.replySuggestions" :key="idx" 
+                                    @click="applyReply(reply)" 
+                                    class="w-full text-left p-3 bg-white hover:bg-violet-50 border border-gray-200 hover:border-violet-300 rounded-xl text-sm transition group shadow-sm hover:shadow-md relative overflow-hidden">
+                                <div class="absolute left-0 top-0 bottom-0 w-1 bg-violet-400 opacity-0 group-hover:opacity-100 transition"></div>
+                                <div class="text-slate-600 group-hover:text-slate-800 relative z-10 leading-relaxed">{{ reply }}</div>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Avatar Content -->
+                <div v-else class="flex-1 overflow-y-auto p-5 space-y-6">
+                    <!-- Avatar Status Card -->
+                    <div class="bg-slate-900 rounded-2xl p-5 text-white relative overflow-hidden shadow-xl">
+                        <!-- BG Effects -->
+                        <div class="absolute top-0 right-0 w-40 h-40 bg-violet-600 rounded-full filter blur-3xl opacity-30 -translate-y-1/2 translate-x-1/2 animate-pulse"></div>
+                        
+                        <!-- Header -->
+                        <div class="flex items-center gap-4 mb-6 relative z-10">
+                            <div class="w-16 h-16 rounded-full border-2 p-1 relative transition-colors duration-500" 
+                                 :class="avatarStats.chatCount >= avatarStats.targetChatCount ? 'border-violet-400' : 'border-slate-600 grayscale'">
+                                <img :src="myAvatar" class="w-full h-full rounded-full bg-slate-800">
+                                <div class="absolute -bottom-1 -right-1 bg-violet-500 text-[10px] px-1.5 py-0.5 rounded border border-slate-900 font-bold" v-if="avatarStats.chatCount >= avatarStats.targetChatCount">PM</div>
+                                <div class="absolute -bottom-1 -right-1 bg-slate-600 text-[10px] px-1.5 py-0.5 rounded border border-slate-900 font-bold" v-else><i class="fa-solid fa-lock"></i></div>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-lg">我的分身</h3>
+                                <p class="text-slate-400 text-xs flex items-center gap-1" v-if="avatarStats.chatCount >= avatarStats.targetChatCount">
+                                    <span class="w-2 h-2 bg-green-500 rounded-full"></span> {{ avatarStats.role }} · 进化中
+                                </p>
+                                <p class="text-slate-500 text-xs flex items-center gap-1" v-else>
+                                    <span class="w-2 h-2 bg-orange-500 rounded-full animate-pulse"></span> 待激活 · 数据积累中
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Threshold / Progress Section -->
+                        <div class="mb-5 relative z-10">
+                            <!-- Show Threshold Progress if Locked -->
+                            <div v-if="avatarStats.chatCount < avatarStats.targetChatCount">
+                                <div class="flex justify-between text-xs mb-1.5 text-slate-300 font-medium">
+                                    <span>聊天数据积累</span>
+                                    <span class="text-orange-400">{{ avatarStats.chatCount }} / {{ avatarStats.targetChatCount }}</span>
+                                </div>
+                                <div class="h-2.5 bg-slate-700 rounded-full overflow-hidden border border-slate-600">
+                                    <div class="h-full bg-orange-500 transition-all duration-500" :style="{width: (avatarStats.chatCount / avatarStats.targetChatCount * 100) + '%'}"></div>
+                                </div>
+                                <p class="text-[10px] text-slate-400 mt-2">
+                                    <i class="fa-solid fa-circle-info mr-1"></i>
+                                    需要授权至少 {{ avatarStats.targetChatCount }} 条聊天记录以激活分身。
+                                </p>
+                            </div>
+
+                            <!-- Show Evolution Progress if Unlocked -->
+                            <div v-else>
+                                <div class="flex justify-between text-xs mb-1.5 text-slate-300 font-medium">
+                                    <span>形成进度</span>
+                                    <span class="text-violet-300">{{ avatarStats.progress }}%</span>
+                                </div>
+                                <div class="h-2.5 bg-slate-700 rounded-full overflow-hidden border border-slate-600 mb-4">
+                                    <div class="h-full bg-gradient-to-r from-blue-500 via-violet-500 to-fuchsia-500 transition-all duration-1000" :style="{width: avatarStats.progress + '%'}"></div>
+                                </div>
+                                
+                                <!-- Unlocked Stats Grid -->
+                                <div class="grid grid-cols-2 gap-2 text-center mb-4">
+                                    <div class="bg-slate-800/50 rounded-lg p-2 border border-slate-700 backdrop-blur-sm">
+                                        <div class="text-lg font-bold text-blue-400">{{ avatarStats.chatCount }}</div>
+                                        <div class="text-[10px] text-slate-400">学习聊天记录</div>
+                                    </div>
+                                    <div class="bg-slate-800/50 rounded-lg p-2 border border-slate-700 backdrop-blur-sm">
+                                        <div class="text-lg font-bold text-violet-400">{{ avatarStats.personalKnowledge }}</div>
+                                        <div class="text-[10px] text-slate-400">个人知识数量</div>
+                                    </div>
+                                </div>
+
+                                <!-- Manual Style Input -->
+                                <div class="bg-slate-800/30 rounded-lg p-3 border border-slate-700 backdrop-blur-sm">
+                                    <label class="text-[10px] text-slate-400 font-bold uppercase block mb-1">分身语气风格微调</label>
+                                    <textarea v-model="avatarStats.personalStyle" class="w-full bg-slate-900/50 border border-slate-600 rounded text-xs text-white p-2 focus:outline-none focus:border-violet-500 transition resize-none mb-2" rows="2" placeholder="例如：更正式一些，多用'收到'，少用表情..."></textarea>
+                                    <button @click="savePersonalStyle" id="save-style-btn" class="w-full bg-slate-700 hover:bg-slate-600 text-xs text-white py-1.5 rounded transition">
+                                        更新风格
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Action Button -->
+                        <div class="flex items-center justify-between text-xs text-slate-400 relative z-10 border-t border-slate-800 pt-4">
+                            <span>上次更新: {{ avatarStats.lastUpdate }}</span>
+                            <button @click="startAvatarLearning" 
+                                    class="px-4 py-2 rounded-lg font-bold transition flex items-center gap-2 shadow-lg" 
+                                    :class="avatarStats.isLearning ? 'bg-slate-700 text-slate-300 cursor-wait' : (avatarStats.chatCount < avatarStats.targetChatCount ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'bg-white hover:bg-violet-100 text-slate-900')"
+                                    :disabled="avatarStats.isLearning">
+                                <i class="fa-solid" :class="avatarStats.isLearning ? 'fa-spinner animate-spin' : (avatarStats.chatCount < avatarStats.targetChatCount ? 'fa-plus' : 'fa-wand-magic-sparkles')"></i> 
+                                {{ avatarStats.isLearning ? '处理中...' : (avatarStats.chatCount < avatarStats.targetChatCount ? '授权更多数据' : '立即进化') }}
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Scope Management (Permissions) -->
+                    <div>
+                        <h4 class="text-xs font-bold text-slate-400 uppercase mb-3 flex items-center justify-between">
+                            <span><i class="fa-solid fa-shield-halved mr-1"></i> 分身服务范围</span>
+                            <span class="text-[10px] bg-slate-100 text-slate-500 px-2 py-0.5 rounded">仅在授权范围内生效</span>
+                        </h4>
+                        
+                        <div class="space-y-4">
+                            <!-- Organizations -->
+                            <div class="bg-white border border-gray-100 rounded-xl overflow-hidden shadow-sm">
+                                <div class="bg-gray-50 px-3 py-2 text-xs font-bold text-slate-500 border-b border-gray-100">组织架构</div>
+                                <div v-for="org in avatarScope.orgs" :key="org.id" class="flex justify-between items-center p-3 hover:bg-slate-50 transition border-b border-gray-50 last:border-0">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-8 h-8 rounded-lg bg-blue-50 text-blue-500 flex items-center justify-center"><i class="fa-solid" :class="org.icon"></i></div>
+                                        <span class="text-sm font-medium text-slate-700">{{ org.name }}</span>
+                                    </div>
+                                    <button @click="org.enabled = !org.enabled" class="w-10 h-5 rounded-full transition relative" :class="org.enabled ? 'bg-blue-500' : 'bg-gray-200'">
+                                        <div class="w-3 h-3 bg-white rounded-full absolute top-1 transition-all shadow-sm" :class="org.enabled ? 'left-6' : 'left-1'"></div>
+                                    </button>
+                                </div>
+                            </div>
+
+                            <!-- Groups -->
+                            <div class="bg-white border border-gray-100 rounded-xl overflow-hidden shadow-sm">
+                                <div class="bg-gray-50 px-3 py-2 text-xs font-bold text-slate-500 border-b border-gray-100">常用群组</div>
+                                <div v-for="group in avatarScope.groups" :key="group.id" class="flex justify-between items-center p-3 hover:bg-slate-50 transition border-b border-gray-50 last:border-0">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-8 h-8 rounded-lg bg-violet-50 text-violet-500 flex items-center justify-center"><i class="fa-solid" :class="group.icon"></i></div>
+                                        <span class="text-sm font-medium text-slate-700">{{ group.name }}</span>
+                                    </div>
+                                    <button @click="group.enabled = !group.enabled" class="w-10 h-5 rounded-full transition relative" :class="group.enabled ? 'bg-violet-500' : 'bg-gray-200'">
+                                        <div class="w-3 h-3 bg-white rounded-full absolute top-1 transition-all shadow-sm" :class="group.enabled ? 'left-6' : 'left-1'"></div>
+                                    </button>
+                                </div>
+                            </div>
+
+                             <!-- Users -->
+                             <div class="bg-white border border-gray-100 rounded-xl overflow-hidden shadow-sm">
+                                <div class="bg-gray-50 px-3 py-2 text-xs font-bold text-slate-500 border-b border-gray-100">特定联系人</div>
+                                <div v-for="user in avatarScope.users" :key="user.id" class="flex justify-between items-center p-3 hover:bg-slate-50 transition border-b border-gray-50 last:border-0">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-500 flex items-center justify-center"><i class="fa-solid" :class="user.icon"></i></div>
+                                        <span class="text-sm font-medium text-slate-700">{{ user.name }}</span>
+                                    </div>
+                                    <button @click="user.enabled = !user.enabled" class="w-10 h-5 rounded-full transition relative" :class="user.enabled ? 'bg-emerald-500' : 'bg-gray-200'">
+                                        <div class="w-3 h-3 bg-white rounded-full absolute top-1 transition-all shadow-sm" :class="user.enabled ? 'left-6' : 'left-1'"></div>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        </main>
+
+        <!-- Focus Management Modal -->
+        <div v-if="showFocusModal" class="fixed inset-0 bg-slate-900/50 z-[70] flex items-center justify-center p-4 backdrop-blur-sm animate-fade-in" @click.self="showFocusModal = false">
+            <div class="bg-white w-full max-w-lg rounded-2xl p-6 shadow-2xl relative">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-xl font-bold text-slate-800 flex items-center gap-2"><i class="fa-solid fa-sliders text-violet-600"></i> 关注管理</h3>
+                    <button @click="showFocusModal = false" class="text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-xl"></i></button>
+                </div>
+                
+                <div class="space-y-6">
+                    <!-- Keywords -->
+                    <div>
+                        <h4 class="text-sm font-bold text-slate-700 mb-2">关注关键词</h4>
+                        <div class="flex flex-wrap gap-2 mb-2">
+                            <span v-for="(kw, idx) in watchlist.keywords" :key="idx" class="bg-violet-50 text-violet-700 px-3 py-1 rounded-full text-sm flex items-center gap-1 border border-violet-100">
+                                {{ kw }}
+                                <button @click="removeKeyword(idx)" class="hover:text-violet-900 ml-1"><i class="fa-solid fa-xmark text-xs"></i></button>
+                            </span>
+                        </div>
+                        <div class="flex gap-2">
+                            <input v-model="newWatchKeyword" @keyup.enter="addKeyword" type="text" placeholder="添加关键词..." class="flex-1 bg-gray-50 border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-violet-300">
+                            <button @click="addKeyword" class="bg-violet-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-violet-700 transition">添加</button>
+                        </div>
+                    </div>
+
+                    <!-- Users -->
+                    <div>
+                        <h4 class="text-sm font-bold text-slate-700 mb-2">关注的人</h4>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div v-for="user in watchlist.users" :key="user.id" class="flex items-center gap-2 p-2 bg-gray-50 rounded-lg border border-gray-100">
+                                <img :src="user.avatar" class="w-8 h-8 rounded-full">
+                                <span class="text-sm font-medium text-slate-700">{{ user.name }}</span>
+                                <button class="ml-auto text-slate-400 hover:text-red-500"><i class="fa-solid fa-trash-can"></i></button>
+                            </div>
+                            <button class="flex items-center justify-center gap-2 p-2 border border-dashed border-gray-300 rounded-lg text-slate-500 hover:bg-gray-50 hover:border-violet-300 hover:text-violet-600 transition">
+                                <i class="fa-solid fa-plus"></i> 添加人员
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mt-8 flex justify-end">
+                    <button @click="showFocusModal = false" class="bg-slate-900 text-white px-6 py-2 rounded-xl hover:bg-slate-800 transition shadow-lg">完成</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Voice Interaction Overlay (Adjusted Position) -->
+        <button @click="toggleVoiceMode" class="fixed right-6 bottom-32 md:bottom-10 md:right-10 bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white rounded-full w-14 h-14 shadow-2xl flex items-center justify-center hover:scale-110 transition z-50 group border-2 border-white/20">
+            <div class="absolute inset-0 rounded-full bg-white opacity-0 group-hover:opacity-20 transition animate-pulse"></div>
+            <i class="fa-solid fa-microphone text-2xl"></i>
+        </button>
+
+        <!-- Encyclopedia Popover -->
+        <div v-if="popover.show" 
+             class="fixed bg-white shadow-xl rounded-xl border border-gray-100 w-80 z-50 text-sm p-5 animate-fade-in"
+             :style="{ top: popover.y + 'px', left: popover.x + 'px' }">
+            <div class="flex items-center gap-2 mb-3 pb-3 border-b border-gray-50">
+                <div class="w-8 h-8 bg-blue-100 rounded-lg flex items-center justify-center text-blue-600">
+                    <i class="fa-solid fa-book-bookmark"></i>
+                </div>
+                <h3 class="font-bold text-slate-800 text-base">{{ popover.term.title }}</h3>
+                <span class="bg-blue-50 text-blue-600 text-[10px] px-2 py-0.5 rounded-full font-bold ml-auto">企业百科</span>
+            </div>
+            <p class="text-slate-600 mb-4 leading-relaxed">{{ popover.term.desc }}</p>
+            <div class="flex justify-between items-center text-xs">
+                <span class="text-slate-400 bg-slate-50 px-2 py-1 rounded">来源: {{ popover.term.source }}</span>
+                <button class="text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1">查看详情 <i class="fa-solid fa-arrow-right"></i></button>
+            </div>
+        </div>
+
+        <!-- Context Menu -->
+        <div v-if="contextMenu.show" 
+             class="fixed bg-white shadow-2xl rounded-xl border border-gray-100 w-56 z-50 py-1.5 overflow-hidden context-menu"
+             :style="{ top: contextMenu.y + 'px', left: contextMenu.x + 'px' }">
+             <div class="px-4 py-2.5 text-xs text-slate-400 border-b border-gray-50 bg-gray-50/50 truncate max-w-full font-mono">
+                {{ contextMenu.message.content.substring(0, 20) }}...
+             </div>
+             <button class="w-full text-left px-4 py-2.5 hover:bg-slate-50 text-slate-700 text-sm flex items-center gap-3 transition">
+                <i class="fa-regular fa-copy w-4 text-slate-400"></i> 复制
+             </button>
+             <button class="w-full text-left px-4 py-2.5 hover:bg-slate-50 text-slate-700 text-sm flex items-center gap-3 transition">
+                <i class="fa-solid fa-share w-4 text-slate-400"></i> 转发
+             </button>
+             <div class="h-px bg-gray-100 my-1"></div>
+             <button class="w-full text-left px-4 py-2.5 hover:bg-violet-50 text-violet-700 text-sm flex items-center gap-3 transition">
+                <i class="fa-solid fa-star w-4"></i> 存为个人知识
+             </button>
+             <button class="w-full text-left px-4 py-2.5 hover:bg-blue-50 text-blue-600 text-sm flex items-center gap-3 transition">
+                <i class="fa-solid fa-building w-4"></i> 提报企业百科
+             </button>
+             <button @click="askAiFromContext" class="w-full text-left px-4 py-2.5 hover:bg-emerald-50 text-emerald-600 text-sm flex items-center gap-3 transition">
+                <i class="fa-solid fa-brain w-4"></i> AI 知识问答
+             </button>
+             <button class="w-full text-left px-4 py-2.5 hover:bg-orange-50 text-orange-600 text-sm flex items-center gap-3 transition">
+                <i class="fa-solid fa-check-circle w-4"></i> 创建待办
+             </button>
+        </div>
+
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
